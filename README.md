@@ -3,11 +3,15 @@
 Statistical post-processing of the ECMWF extended-range ensemble for sub-seasonal forecasts
 of weekly 2 m temperature, mean sea level pressure and precipitation (days 19-25 and 26-32).
 
-This is the code behind **SeasonBlend**, the entry of team **Utabiri** (Stephen Nyaranga,
+This is the code behind **SeasonBlend**, the entry of team **UtabiriBora** (Stephen Nyaranga,
 AIMS-RIC) in the [ECMWF AI Weather Quest](https://aiweatherquest.ecmwf.int/). Every week it
 takes the Thursday 00 UTC ECMWF IFS ensemble, corrects it against ERA5 and submits global
 quintile probabilities on the 1.5 degree competition grid. It runs on a laptop; no GPU is
 needed.
+
+The team's second model, **UtabiriTropics**, forecasts the Quest's two extra variables:
+Madden-Julian Oscillation (MJO) phase and tropical-storm days (see
+[Second model: UtabiriTropics](#second-model-utabiritropics)).
 
 ## Method
 
@@ -34,6 +38,23 @@ RPSS with the leaderboard masks (land only for tas and pr, arid points skipped f
 reproduces `AI_WQ_package.forecast_evaluation.work_out_RPSS` to six decimals. In operational
 mode only ERA5 weeks that ended before the Thursday initialisation are used, as the rules
 require.
+
+## Second model: UtabiriTropics
+
+A separate statistical model (`aiwq/tropics.py`), built only from the official AI Weather Quest
+training data on ECBox and the Bureau of Meteorology real-time RMM index, and scored as in
+`AI_WQ_package.forecast_evaluation`.
+
+- **Tropical storms:** tercile probabilities of weekly storm days in each basin, taken from the
+  frequency of each category in the same 100 historical weeks that define the official tercile
+  bounds.
+- **MJO:** probabilities of the inactive state and the eight phases at days 8, 15, 22 and 29,
+  from kernel analogues: past days whose (RMM1, RMM2) state and calendar day are close to the
+  latest observation.
+
+`scripts/tropics_hindcast.py` scores the model over 25 December-February periods (2001-2025),
+and `scripts/tropics_plots.py` draws the quick-looks and hindcast skill plot in
+`results/tropics/`.
 
 ## Weekly schedule
 
@@ -126,6 +147,8 @@ aiwq/crosscheck.py  independent sanity checks of a week's files (crosscheck.md)
 aiwq/results.py     copies each week's results into results/ and writes its index
 aiwq/stats.py       paired moving-block bootstrap comparison of fitted models
 aiwq/indices.py     MJO, Nino 3.4 and IOD indices with publication lags
+aiwq/tropics.py     UtabiriTropics: MJO phase and tropical-storm-day forecasts
+scripts/            UtabiriTropics hindcast and plots
 results/            submitted forecasts, maps, checks and backtest (tracked in Git)
 aiwq/plots.py       quick-look maps and weekly RPSS plot
 tests/              offline end-to-end test on synthetic data
