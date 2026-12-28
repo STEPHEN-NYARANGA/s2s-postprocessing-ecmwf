@@ -1,4 +1,4 @@
-AI-WQ-package>=3.33
+AI-WQ-package>=3.37
 dynamical-catalog>=1.1
 icechunk>=2.3
 zarr>=3.0

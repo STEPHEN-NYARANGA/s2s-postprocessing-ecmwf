@@ -9,8 +9,10 @@ Tropical storms (TS), tercile probabilities of weekly storm days per basin
     categories are far from equally likely: "< 0" can never happen. The evaluation reference is a flat
     1/3 forecast. Our forecast is the frequency of each category in that same 100-week sample,
     computed with the evaluation's own category rule; it beats the flat reference whenever the
-    categories are unequal. Optional: weight the sample years by ENSO similarity (off unless the
-    hindcast shows a gain).
+    categories are unequal. Since AI_WQ_package 3.37 (21 Dec 2026) basins with equal bounds are scored
+    too (before, they were masked). The leaderboard counts only the basins active in the season: SWIO and
+    SEIO in DJF, ATL and NWP in JJA and SON. Optional: weight the sample years by ENSO similarity (off
+    unless the hindcast shows a gain).
 
 MJO, phase probabilities (inactive + 8 phases) at days 8, 15, 22 and 29
     Kernel analogues: past days whose (RMM1, RMM2) state is close to the latest observed state and
@@ -42,6 +44,7 @@ MJO_LAGS = (7, 14, 21, 28)          # valid times: days 8, 15, 22, 29 (only 22 a
 TS_START = {1: 18, 2: 25}           # target week starts this many days after initialisation (a Monday)
 OFFSETS = (-4, -2, 0, 2, 4)         # official climatology day offsets
 YEARS = range(-20, 0)               # official climatology: the 20 previous years
+REVISED_TS_FROM = dt.date(2027, 2, 11)  # first initialisation scored with the revised TS categories
 
 
 @dataclass
@@ -111,16 +114,21 @@ def ts_bounds(sample: np.ndarray) -> np.ndarray:
     return np.percentile(sample, [100 / 3, 200 / 3], axis=0)
 
 
-def ts_category(x: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
-    """One-hot categories (3, ...) with forecast_evaluation.conditional_obs_probs' rule. When the two
-    bounds are equal the official code masks the week (NaN): it is not scored."""
+def ts_category(x: np.ndarray, lo: np.ndarray, hi: np.ndarray, revised: bool = False) -> np.ndarray:
+    """One-hot categories (3, ...) with the rule of forecast_evaluation.conditional_obs_probs in
+    AI_WQ_package 3.37. When the two bounds are equal, a count below them is the lower category, equal to
+    them the middle and above them the upper one (until 3.36 such weeks were masked). `revised`: the rule
+    for initialisations from 11 Feb 2027 on, where zero storm days with a lower bound of 0 count as the
+    lower category if the upper bound is above 1, otherwise as the middle one."""
     x, lo, hi = np.broadcast_arrays(np.asarray(x, float), np.asarray(lo, float), np.asarray(hi, float))
     c0 = x < lo
     c1 = (lo <= x) & (x < hi) & (lo != hi)
     c2 = x >= hi
-    out = np.stack([c0, c1, c2]).astype(float)
-    out[:, lo == hi] = np.nan
-    return out
+    if revised:
+        zero = (x == 0) & (lo == 0)
+        c0, c1, c2 = np.where(zero, hi > 1, c0), np.where(zero, hi <= 1, c1), c2 & ~zero
+    tie = (lo == hi) & (x == lo)
+    return np.stack([c0 & ~tie, c1 | tie, c2 & ~tie]).astype(float)
 
 
 def official_ts_bounds(cfg: Config, target: dt.date) -> np.ndarray:
@@ -139,17 +147,15 @@ def official_ts_bounds(cfg: Config, target: dt.date) -> np.ndarray:
 
 
 def ts_forecast(ts: pd.DataFrame, target: dt.date, enso_weights: np.ndarray | None = None,
-                bounds: np.ndarray | None = None) -> np.ndarray:
-    """(3, 4) tercile probabilities: frequency of each category in the official sample. A basin whose
-    bounds tie is not scored; it gets 1/3 each so that the file still passes the sum check.
-    `bounds` (2, 4): the official bounds; by default recomputed from the sample."""
+                bounds: np.ndarray | None = None, revised: bool = False) -> np.ndarray:
+    """(3, 4) tercile probabilities: frequency of each category in the official sample.
+    `bounds` (2, 4): the official bounds; by default recomputed from the sample.
+    `revised`: use the category rule for initialisations from 11 Feb 2027 on."""
     s, yrs = ts_sample(ts, target)
     lo, hi = ts_bounds(s) if bounds is None else bounds
-    cats = ts_category(s.T, lo[:, None], hi[:, None])  # (3, 4 basins, n weeks)
+    cats = ts_category(s.T, lo[:, None], hi[:, None], revised)  # (3, 4 basins, n weeks)
     w = np.ones(len(s)) if enso_weights is None else enso_weights
-    p = (np.nan_to_num(cats) * w).sum(axis=2) / w.sum()
-    p[:, lo == hi] = 1 / 3
-    return p
+    return (cats * w).sum(axis=2) / w.sum()
 
 
 # ----------------------------------------------------------------------------- MJO
@@ -246,8 +252,6 @@ def hindcast_ts(ts: pd.DataFrame, years=range(2001, 2026)) -> pd.DataFrame:
                 lo, hi = ts_bounds(s)
                 o = ts_category(ts.loc[pd.Timestamp(tgt)].to_numpy(float), lo, hi)
                 for j, b in enumerate(BASINS):
-                    if np.isnan(o[:, j]).any():
-                        continue  # tied bounds: not scored by the Quest
                     rows.append(dict(year=Y, init=init, period=p, basin=b, rps=rps(f[:, j], o[:, j]),
                                      rps_ref=rps(np.full(3, 1 / 3), o[:, j])))
     return pd.DataFrame(rows)
@@ -310,7 +314,7 @@ def make_forecast(cfg: Config, init: dt.date, st: TropicsSettings, log=print) ->
         mine = ts_bounds(s_)
         if not np.allclose(b, mine, atol=1e-6):
             log(f"  NOTE: official TS bounds for {tgt} {b.tolist()} differ from the recomputed {mine.tolist()}")
-        out[f"TS_p{p}"] = ts_forecast(ts, tgt, bounds=b)
+        out[f"TS_p{p}"] = ts_forecast(ts, tgt, bounds=b, revised=init >= REVISED_TS_FROM)
         out[f"TS_p{p}_bounds"] = b
         out[f"TS_p{p}_target"] = tgt.isoformat()
     log(f"MJO state {state[0]:+.2f}, {state[1]:+.2f} on {sdate} (category {out['mjo_state']['category']})")

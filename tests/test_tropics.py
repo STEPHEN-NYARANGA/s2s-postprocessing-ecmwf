@@ -3,6 +3,7 @@
 Run: python tests/test_tropics.py
 """
 import datetime as dt
+import inspect
 import sys
 from pathlib import Path
 
@@ -25,16 +26,21 @@ def check(cond, text):
 
 rng = np.random.default_rng(0)
 
-# 1. Category rule identical to the official conditional_obs_probs, including ties.
-bounds_cases = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.0, 4.0), (2.0, 5.0), (0.0, 0.9999999999999858)]
-same = True
-for lo, hi in bounds_cases:
-    qb = xr.DataArray([lo, hi], dims=["tercile"], coords={"tercile": [1 / 3, 2 / 3]})
-    for x in range(0, 8):
-        off = FE.conditional_obs_probs(xr.DataArray(float(x)), qb).values
-        mine = T.ts_category(np.array(float(x)), np.array(lo), np.array(hi))
-        same &= np.array_equal(off, mine, equal_nan=True)
-check(same, "TS categories match AI_WQ_package.conditional_obs_probs, including the NaN mask for tied bounds")
+# 1. Category rules (DJF 2026/27 and from MAM 2027) identical to the official conditional_obs_probs, including ties.
+bounds_cases = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (3.0, 3.0), (0.0, 2.0), (0.0, 4.0), (1.0, 4.0), (2.0, 5.0),
+                (0.0, 0.9999999999999858), (0.0, 1.0000000000000142), (1.0, 4.999999999999986)]
+if "TS_DJF26" in inspect.signature(FE.conditional_obs_probs).parameters:
+    for revised in (False, True):
+        same = True
+        for lo, hi in bounds_cases:
+            qb = xr.DataArray([lo, hi], dims=["tercile"], coords={"tercile": [1 / 3, 2 / 3]})
+            for x in range(0, 8):
+                off = FE.conditional_obs_probs(xr.DataArray(float(x)), qb, TS_DJF26=not revised).values
+                mine = T.ts_category(np.array(float(x)), np.array(lo), np.array(hi), revised)
+                same &= np.array_equal(off, mine)
+        check(same, "TS categories match AI_WQ_package.conditional_obs_probs, " + ("from MAM 2027" if revised else "DJF 2026/27"))
+else:
+    check(False, "AI_WQ_package 3.37 or newer is needed (older versions mask tied bounds): pip install -U AI-WQ-package")
 
 # 2. RPS and RPSS match the package's TS functions.
 f = np.array([0.1, 0.5, 0.4]); o = np.array([0.0, 0.0, 1.0])
@@ -57,11 +63,13 @@ check(s.shape == (100, 4) and yrs.min() == 2006 and yrs.max() == 2025, "official
 p = T.ts_forecast(ts, tgt)
 check(p.shape == (3, 4) and np.allclose(p.sum(axis=0), 1), "TS forecast is (3, 4) and sums to one per basin")
 lo, hi = T.ts_bounds(s)
-freq = np.nan_to_num(T.ts_category(s.T, lo[:, None], hi[:, None])).mean(axis=2)
-freq[:, lo == hi] = 1 / 3
+freq = T.ts_category(s.T, lo[:, None], hi[:, None]).mean(axis=2)
 check(np.allclose(p, freq), "TS forecast equals the category frequencies of the official sample")
 check(np.all(p[0][(lo == 0) & (hi > 0)] == 0), "category '< 0' gets zero probability when the lower bound is 0")
-check(np.allclose(p[:, lo == hi], 1 / 3), "basins with tied bounds (not scored) get 1/3 each")
+quiet = ts.copy(); quiet["ATL"] = 0; quiet.loc["2016-12-12":"2016-12-18", "ATL"] = 1  # one stormy year in 20
+q = T.ts_forecast(quiet, tgt)[:, 0]
+n = int((T.ts_sample(quiet, tgt)[0][:, 0] > 0).sum())
+check(n > 0 and np.allclose(q, [0, 1 - n / 100, n / 100]), "tied bounds at 0: no storm days is the middle category, any storm day the upper")
 # the target week itself never enters its own sample
 check(not any(pd.Timestamp(tgt).year == y for y in yrs), "the target year is not in its own sample")
 
