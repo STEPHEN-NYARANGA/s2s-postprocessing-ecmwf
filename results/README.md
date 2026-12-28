@@ -27,6 +27,8 @@ Candidate methods compared with SeasonBlend by `python run.py compare` (paired b
 
 | Initialisation | Days 19-25 | Days 26-32 | Status | Cross-check | Maps | Files |
 |---|---|---|---|---|---|---|
+| Thu 24 Dec 2026 | 11 Jan-17 Jan | 18 Jan-24 Jan | uploaded to ECBox (6/6 files) | [passed](20261224/crosscheck.md) | [map](20261224/quicklook_20261224.png) | [6 NetCDF](20261224/submission/) |
+| Thu 17 Dec 2026 | 04 Jan-10 Jan | 11 Jan-17 Jan | emailed to ECMWF on 22 Dec 2026 (late submission); corrected files emailed 27 Dec ([files](20261217/corrected_20261227/)), replacement not confirmed yet | [passed](20261217/crosscheck.md) | [map](20261217/quicklook_20261217.png) | [6 NetCDF](20261217/submission/) |
 | Thu 10 Dec 2026 | 28 Dec-03 Jan | 04 Jan-10 Jan | uploaded to ECBox (6/6 files) | [passed](20261210/crosscheck.md) | [map](20261210/quicklook_20261210.png) | [6 NetCDF](20261210/submission/) |
 | Thu 03 Dec 2026 | 21 Dec-27 Dec | 28 Dec-03 Jan | uploaded to ECBox (6/6 files) | [passed](20261203/crosscheck.md) | [map](20261203/quicklook_20261203.png) | [6 NetCDF](20261203/submission/) |
 | Thu 26 Nov 2026 | 14 Dec-20 Dec | 21 Dec-27 Dec | uploaded to ECBox (6/6 files) | [passed](20261126/crosscheck.md) | [map](20261126/quicklook_20261126.png) | [6 NetCDF](20261126/submission/) |

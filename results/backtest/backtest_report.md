@@ -1,4 +1,4 @@
-# Backtest of SeasonBlend (leave-one-out), fitted 2026-12-13T11:02:50+00:00
+# Backtest of SeasonBlend (leave-one-out), fitted 2026-12-20T15:01:18+00:00
 
 Period-aggregated RPSS against the 20-year ERA5 climatology (0 = climatology). "Fully cross-validated" also fits the settings and blend weights without the scored week; it is the fair number for comparing methods.
 
