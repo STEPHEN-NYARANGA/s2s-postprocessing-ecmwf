@@ -44,7 +44,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: gefs_${{ matrix.block.name }}
-          path: research/gefs/out/*.npz
+          name: stats_${{ matrix.block.name }}
+          path: research/gefs/out/stats_*.npz
+          retention-days: 30
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: members_${{ matrix.block.name }}
+          path: research/gefs/out/members_*.npz
           retention-days: 30
           compression-level: 0
