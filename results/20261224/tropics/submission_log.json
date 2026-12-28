@@ -1,0 +1,11 @@
+{
+ "time_utc": "2026-12-27T04:11Z",
+ "results": {
+  "TS_p1": "submitted",
+  "TS_p2": "submitted",
+  "MJO_p1": "submitted",
+  "MJO_p2": "submitted"
+ },
+ "ts_files_replaced_utc": "2026-12-27T04:39Z",
+ "note": "TS files replaced: basins with equal bounds now follow AI_WQ_package 3.37 (they had been filled with 1/3)"
+}
