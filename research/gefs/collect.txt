@@ -1,0 +1,3 @@
+# Finished "GEFS weekly reduction" runs whose means are gathered
+52302636677
+52303112982

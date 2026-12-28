@@ -1,0 +1,33 @@
+# Research only: gathers the ensemble means of finished reductions in one small file.
+name: GEFS collect means (research)
+on:
+  push:
+    branches: [research/gefs-test]
+    paths: [research/gefs/collect.txt]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install numpy==2.5.4
+      - name: Download the results of the runs listed in collect.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -v '^#' research/gefs/collect.txt | while read -r id; do
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --pattern '*20*' --dir "in/$id"
+          done
+      - run: python research/gefs/collect.py in gefs_means.npz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gefs_means
+          path: gefs_means.npz
+          retention-days: 90
+          compression-level: 0
