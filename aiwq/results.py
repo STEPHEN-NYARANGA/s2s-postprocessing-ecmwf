@@ -47,7 +47,9 @@ def publish(cfg: Config, init: dt.date, log=print) -> Path:
 def _status(week: Path) -> str:
     log_path = week / "submission_log.json"
     if log_path.exists():
-        last = json.loads(log_path.read_text())[-1]["results"]
+        tries = [a["results"] for a in json.loads(log_path.read_text())]
+        full = [r for r in tries if all(v == "submitted" for v in r.values())]
+        last = (full or tries)[-1]  # a failed attempt to replace the files does not undo a complete upload
         ok = sum(v == "submitted" for v in last.values())
         return f"uploaded to ECBox ({ok}/{len(last)} files)"
     note = week / "STATUS.txt"

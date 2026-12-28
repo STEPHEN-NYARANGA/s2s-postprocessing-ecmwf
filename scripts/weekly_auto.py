@@ -3,6 +3,7 @@
 
 For the current Thursday initialisation it:
   1. stops at once if both models are already submitted and confirmed (so the Sunday backup is harmless);
+     this is checked again before each model, because files may be uploaded by hand while it waits;
   2. waits for ECBox to be reachable (until 30 min before the Sunday 23:59 UTC deadline);
   3. SeasonBlend: `run.py weekly` (fetch, refit, forecast, cross-check, upload; nothing is uploaded if the
      cross-check fails), waiting for the ECMWF run on dynamical.org if needed;
@@ -69,13 +70,18 @@ def ecbox_up() -> bool:
         return False
 
 
-def all_submitted(path: Path, n: int) -> bool:
+def attempts(path: Path, n: int) -> list[bool]:
+    """For each upload attempt in the log, oldest first: were all n files submitted and confirmed?"""
     if not path.exists():
-        return False
+        return []
     data = json.loads(path.read_text())
-    last = data[-1] if isinstance(data, list) else data
-    res = last.get("results", {})
-    return len(res) == n and all(v == "submitted" for v in res.values())
+    res = [a.get("results", {}) for a in (data if isinstance(data, list) else [data])]
+    return [len(r) == n and all(v == "submitted" for v in r.values()) for r in res]
+
+
+def all_submitted(path: Path, n: int) -> bool:
+    """True once all n files are on ECBox; a later attempt to replace them that fails does not undo that."""
+    return any(attempts(path, n))
 
 
 def take_lock() -> bool:
@@ -176,9 +182,13 @@ def main() -> int:
         log("Another automatic run is still working; this one stops.")
         return 0
     try:
-        sb_done = all_submitted(sb_log, 6) and not args.dry_run
-        tr_done = all_submitted(tr_log, 4) and not args.dry_run
-        if sb_done and tr_done:
+        def sb_done() -> bool:
+            return all_submitted(sb_log, 6) and not args.dry_run
+
+        def tr_done() -> bool:
+            return all_submitted(tr_log, 4) and not args.dry_run
+
+        if sb_done() and tr_done():
             log("Both models are already submitted and confirmed; nothing to do.")
             return 0
         if now() > deadline:
@@ -191,6 +201,9 @@ def main() -> int:
             return 1
 
         while not ecbox_up():
+            if sb_done() and tr_done():
+                log("Both models were uploaded by hand in the meantime; nothing to do.")
+                return 0
             if now() > deadline - dt.timedelta(minutes=30):
                 log("ECBox still unreachable 30 min before the deadline; nothing uploaded.")
                 notify(f"ECBox is down; week {d} NOT submitted. Email the files to the organisers.")
@@ -202,10 +215,20 @@ def main() -> int:
         if miss.exists():
             miss.write_text("{}")
 
-        sb_ok = sb_done or run_seasonblend(init, deadline, args.dry_run)
-        tr_ok = tr_done or run_tropics(cfg, init, args.dry_run)
+        # Look at the logs again before each model: SeasonBlend can wait many hours for the ECMWF run.
+        sb_ok = sb_done() or run_seasonblend(init, deadline, args.dry_run)
+        if tr_done():
+            log("UtabiriTropics: already submitted and confirmed")
+            tr_ok = True
+        elif now() > deadline and not args.dry_run:
+            log("UtabiriTropics: the submission window has closed; not uploaded")
+            tr_ok = False
+        else:
+            tr_ok = run_tropics(cfg, init, args.dry_run)
         if not args.dry_run:
-            sb_ok = all_submitted(sb_log, 6)
+            sb_ok = sb_done()
+            if sb_ok and not attempts(sb_log, 6)[-1]:
+                log("SeasonBlend: the files uploaded first count; a later attempt to replace them failed")
             publish_and_commit(cfg, init, sb_ok, tr_ok)
         outcome = (f"week {d}: SeasonBlend {'OK' if sb_ok else 'FAILED'}, "
                    f"UtabiriTropics {'OK' if tr_ok else 'FAILED'}{' (dry run)' if args.dry_run else ''}")

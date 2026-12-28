@@ -163,10 +163,12 @@ models are in [docs/research-plan.md](docs/research-plan.md).
 ## Tests
 
 ```bash
-python tests/test_end_to_end.py
+python tests/test_end_to_end.py   # SeasonBlend
+python tests/test_tropics.py      # UtabiriTropics
+python tests/test_weekly_auto.py  # the automatic weekly run
 ```
 
-The test builds a synthetic world (a fake dynamical.org dataset and a fake ECBox server) and runs
+The first test builds a synthetic world (a fake dynamical.org dataset and a fake ECBox server) and runs
 the real AI-WQ-package functions against it. It checks that quintile counting and RPSS agree with
 the official package, that days 19-25 and 26-32 are selected exactly, that calibration beats the
 raw ensemble on data with known skill, and that the six submission files pass the package checks.
