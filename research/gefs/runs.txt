@@ -1,0 +1,2 @@
+# Thursday 00 UTC runs to reduce, one per line
+2026-01-01

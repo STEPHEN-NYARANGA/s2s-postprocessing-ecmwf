@@ -1,0 +1,50 @@
+# Research only: reduces NOAA GEFS runs to small weekly files, saved as artifacts for 30 days.
+# Needs no password or secret and cannot submit anything. Starts when the list of runs changes.
+name: GEFS weekly reduction (research)
+on:
+  push:
+    branches: [research/gefs-test]
+    paths: [research/gefs/runs.txt]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      blocks: ${{ steps.p.outputs.blocks }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          d = [x.strip() for x in open("research/gefs/runs.txt") if x.strip() and not x.startswith("#")]
+          n = max(4, -(-len(d) // 16))  # at most 16 jobs
+          print("blocks=" + json.dumps([{"name": f"{d[i]}_{d[min(i + n, len(d)) - 1]}", "dates": " ".join(d[i:i + n])} for i in range(0, len(d), n)]))
+          PY
+  reduce:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        block: ${{ fromJSON(needs.plan.outputs.blocks) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install numpy==2.5.4 gribberish==1.9.0 urllib3
+      - run: python check_gefs.py
+        working-directory: research/gefs
+      - run: python gefs_weekly.py out ${{ matrix.block.dates }}
+        working-directory: research/gefs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gefs_${{ matrix.block.name }}
+          path: research/gefs/out/*.npz
+          retention-days: 30
+          compression-level: 0
